@@ -503,7 +503,7 @@ window.__ModuleLoader__.load({
 
     var RUNNING_SELECTOR = '[data-chat-running]'
     var SCROLL_SELECTOR = '[data-conversation-scroll]'
-    var PROMPT_SELECTOR = '[data-chat-flow-kind="user"]'
+    var PROMPT_SELECTOR = '[data-chat-turn][data-chat-flow-kind="user"], [data-chat-turn][data-chat-flow-kind="steering"], [data-chat-turn][data-chat-flow-kind="question-reply"]'
     var TAIL_SLACK = 120
     var PROMPT_INSET = 12
     var QUIET_STEP = 100
@@ -768,7 +768,10 @@ window.__ModuleLoader__.load({
         }
         if (!watching && !removed) return
         var prompt = box === null ? null : lastPrompt(box)
-        var sameTurn = !watching || box === activeBox && prompt === activePrompt
+        // A final question reply or steering row can arrive with the completion update.
+        var sameTurn = !watching || box === activeBox && (prompt === activePrompt ||
+          activePrompt !== null && activePrompt.isConnected && prompt !== null &&
+          prompt.getAttribute('data-chat-turn') === activePrompt.getAttribute('data-chat-turn'))
         var followedBeforeFold = watching && activeTail
         watching = false
         activeBox = null
