@@ -156,7 +156,7 @@ function sectionOf(h) {
   const names = h.registered.map((e) => e.opts.name + (e.opts.id ? '#' + e.opts.id : '') + (e.opts.key ? ':' + e.opts.key : ''))
   check('三个槽注册到位', JSON.stringify(names) === JSON.stringify([
     'tool.call.toolview:run_code',
-    'settings.general.item#transcript-view',
+    'settings.general.group.display.item#transcript-view',
     'settings.section#katya',
   ]), JSON.stringify(names))
 }

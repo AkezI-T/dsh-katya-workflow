@@ -6,7 +6,7 @@
  *   1. `tool.call.toolview` key `run_code` — one line "Run code · <description>".
  *      The official subcall container stays untouched; it is only hidden while
  *      the row is collapsed. A settling call folds its children automatically.
- *   2. `settings.general.item` id `transcript-view` — the official work-details
+ *   2. `settings.general.group.display.item` id `transcript-view` — the official work-details
  *      row with a fifth choice, "Step summary", which pins the official mode to
  *      `verbose` while completion folding is off. The final-reply preference
  *      uses the host's `detailed` completion-folding policy instead.
@@ -1300,7 +1300,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    var inject = ['slots', 'locale', 'configForms', 'remote', 'remote.session']
+    var inject = ['slots', 'locale', 'configForms', 'remote', 'remote.models']
 
     function apply(ctx) {
       ctx.effect(function () {
@@ -1335,7 +1335,7 @@ window.__ModuleLoader__.load({
       var memberForm = ctx.configForms.get('katya')
       var settingsMirror = ctx.configForms.describe()
       async function loadMemberCatalog() {
-        var response = await ctx.remote.session.modelCatalog()
+        var response = await ctx.remote.models.catalog()
         if (!response.ok) throw new Error(response.error.message)
         return response.value
       }
@@ -1399,9 +1399,9 @@ window.__ModuleLoader__.load({
 
       ctx.effect(function () {
         return ctx.configForms.whileServed([CHAT_NS], function () {
-          return ctx.slots.inject('settings.general.item', function () {
+          return ctx.slots.inject('settings.general.group.display.item', function () {
             return ctx.slots.register({
-              name: 'settings.general.item',
+              name: 'settings.general.group.display.item',
               id: 'transcript-view',
               order: 12,
               priority: -1,

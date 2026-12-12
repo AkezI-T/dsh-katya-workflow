@@ -102,7 +102,7 @@ export function apply(ctx, { presetId }) {
         if (!parent) throw new Error('LeaderPro: a calling agent is required.')
         if (!ctx.agentTeams.isEnabled(parent)) throw new Error('LeaderPro: enable Agent Teams in the root session menu before starting a member.')
         const backend = ctx.subagents.getProvider(provider)
-        if (!backend?.capabilities.agentOptions || !backend.prepareContinuable) throw new Error(`LeaderPro: ${provider} does not support configured local members.`)
+        if (!backend?.capabilities.agentOptions || !backend.continuable) throw new Error(`LeaderPro: ${provider} does not support configured local members.`)
         const agentOptions = await ctx.katyaMemberModels.options(role, exec.signal)
         if (ctx.subagents.getProvider(provider) !== backend) throw new Error('LeaderPro: member backend changed; retry creation.')
         if (!ctx.agentTeams.isEnabled(parent)) throw new Error('LeaderPro: Agent Teams was disabled before member creation.')
