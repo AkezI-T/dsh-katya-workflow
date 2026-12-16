@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Katya 工作流",
-    "description": "Katya、Katya-Creator、Katya-LeaderPro 与 Katya Ultra 共用包内人格。LeaderPro 和 Ultra 默认启用 Team，共用女仆团模型与限制设置；Ultra 还提供 Creator 的运行时探查、插件管理与 DSH 创作技能。另附步骤摘要与回复回跳。"
+    "description": "四个 Katya 预设，集成对话宽度、步骤摘要、轮次统计和自动定位。LeaderPro 和 Ultra 支持严格或智能分工、成员模型及团队限制。"
   }
 }

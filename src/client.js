@@ -1,19 +1,9 @@
 /**
  * Katya Steps — browser half.
  *
- * Two contributions, both reversible by removing the bundle row:
- *
- *   1. `tool.call.toolview` key `run_code` — one line "Run code · <description>".
- *      The official subcall container stays untouched; it is only hidden while
- *      the row is collapsed. A settling call folds its children automatically.
- *   2. `settings.general.group.display.item` id `transcript-view` — the official work-details
- *      row with a fifth choice, "Step summary", which pins the official mode to
- *      `verbose` while completion folding is off. The final-reply preference
- *      uses the host's `detailed` completion-folding policy instead.
- *
- * The fifth choice is stored in browser-local storage; every other value is
- * written to the `ui-chat` settings namespace through the documented
- * cross-namespace form service.
+ * The settings page owns local width and return preferences; the Host owns
+ * transcript folding and team configuration. Tool summaries, turn statistics
+ * and team status render in their session-scoped slots.
  */
 
 window.__ModuleLoader__.load({
@@ -31,6 +21,13 @@ window.__ModuleLoader__.load({
     var STORAGE_KEY = 'katya-steps.mode'
     var FINAL_ONLY_KEY = 'katya-final-only.previous'
     var RETURN_KEY = 'katya-return.mode'
+    var WIDTH_KEY = 'dsh.conversationWidth.level'
+    var WIDTHS = {
+      max: 'min(calc(100% - 32px), 1400px)',
+      p75: 'min(calc(100% - 32px), max(640px, 75%), 1050px)',
+      half: 'min(calc(100% - 32px), max(640px, 50%), 700px)',
+      min: 'min(calc(100% - 32px), 640px)'
+    }
     var RETURN_DURATION_KEY = 'katya-return.duration'
     var RETURN_DURATIONS = [400, 700, 1000, 1400, 2000]
     var OFFICIAL_MODES = ['compact', 'standard', 'detailed', 'verbose']
@@ -67,8 +64,8 @@ window.__ModuleLoader__.load({
       'final.description': '回答结束后收起工作步骤与中间回复；关闭后恢复此前的显示设置',
       'final.error': '显示设置保存失败，请重试',
       'final.managed': '收起规则由「完成后仅显示最终回复」控制',
-      'return.title': '回答结束后自动滚动到本轮问题',
-      'return.description': '过程收起并稳定后，将本轮最后一条问题滚动到对话区顶部',
+      'return.title': '回答结束后滚动到',
+      'return.description': '仅在对话末尾附近自动定位，手动操作可取消',
       'return.on': '开',
       'return.off': '关',
       'return.duration': '自动滚动时长',
@@ -124,6 +121,27 @@ window.__ModuleLoader__.load({
       'member.retryConfig': '重试加载设置',
       'member.reset': '恢复已保存值',
       'member.missing': '当前不可用：',
+      'width.title': '对话宽度',
+      'width.description': '固定正文和输入框的宽度，随窄窗口收缩',
+      'width.max': '最大',
+      'width.p75': '75%',
+      'width.half': '一半',
+      'width.min': '最小',
+      'member.routing': '任务分工',
+      'member.strict': '严格分工',
+      'member.smart': '智能分工',
+      'member.routingHelp': '严格模式先派协调成员；智能模式可把简单任务直接交给工作成员。',
+      'return.prompt': '本轮问题',
+      'return.answer': '最终回复开头',
+      'stats.outer': '工具',
+      'stats.children': '子调用',
+      'stats.failed': '失败',
+      'stats.duration': '本轮耗时',
+      'team.title': '女仆团状态',
+      'team.running': '执行中',
+      'team.idle': '空闲',
+      'team.ended': '上轮已完成',
+      'team.unknown': '状态待更新',
       'page.title': 'Katya'
     }
 
@@ -159,8 +177,8 @@ window.__ModuleLoader__.load({
       'final.description': 'Collapse work details and intermediate replies when the answer ends; turning this off restores the previous display settings',
       'final.error': 'Could not save display settings. Please try again.',
       'final.managed': 'Collapse rules are controlled by “Show only the final reply on completion”',
-      'return.title': 'Automatically scroll to this turn’s question after the answer ends',
-      'return.description': 'Once process details finish collapsing, align this turn’s last question with the top of the conversation',
+      'return.title': 'Scroll after the answer ends',
+      'return.description': 'Scroll only near the end of the conversation. Interact to cancel.',
       'return.on': 'On',
       'return.off': 'Off',
       'return.duration': 'Automatic scroll duration',
@@ -216,19 +234,49 @@ window.__ModuleLoader__.load({
       'member.retryConfig': 'Retry loading settings',
       'member.reset': 'Restore saved values',
       'member.missing': 'Currently unavailable: ',
+      'width.title': 'Conversation width',
+      'width.description': 'Pin the conversation and composer width, adapting to narrow windows',
+      'width.max': 'Maximum',
+      'width.p75': '75%',
+      'width.half': 'Half',
+      'width.min': 'Minimum',
+      'member.routing': 'Task routing',
+      'member.strict': 'Strict',
+      'member.smart': 'Smart',
+      'member.routingHelp': 'Strict starts with a coordinator. Smart can assign simple work directly to a worker.',
+      'return.prompt': 'Question',
+      'return.answer': 'Start of final reply',
+      'stats.outer': 'Tools',
+      'stats.children': 'Subcalls',
+      'stats.failed': 'Failed',
+      'stats.duration': 'Turn time',
+      'team.title': 'Team status',
+      'team.running': 'Running',
+      'team.idle': 'Idle',
+      'team.ended': 'Last turn completed',
+      'team.unknown': 'Status pending',
       'page.title': 'Katya'
     }
 
     var CSS = [
+      '.ks-stats, .ks-team { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 1.6; }',
+      '.ks-stats { padding: 4px 0; font-variant-numeric: tabular-nums; }',
+      '.ks-team-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 4px 0; }',
+      '.ks-team-name { color: var(--dsw-alias-label-primary); }',
+      '.ks-team-task { grid-column: 1 / -1; }',
+      '.ks-team-name, .ks-team-task { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
+      '.ks-team-row [data-state=running] { color: var(--dsw-alias-state-business-primary); }',
       '.ks-root { display: block; }',
       '.ks-row { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; margin: 0 -4px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; line-height: 24px; }',
       '.ks-row:hover { background: var(--dsw-alias-bg-layer-2, rgba(127, 127, 127, .08)); }',
       '.ks-lead { flex: none; display: inline-flex; align-items: center; color: var(--dsw-alias-label-tertiary); }',
       '.ks-title { flex: none; font-size: var(--dsh-content-font-size-secondary, 13px); color: var(--dsw-alias-label-primary); }',
       '.ks-sep { flex: none; width: 2px; height: 2px; border-radius: 1px; background: var(--dsw-alias-label-caption); }',
-      '.ks-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--dsh-content-font-size-secondary, 13px); color: var(--dsw-alias-label-secondary); animation: ks-fade-in 140ms ease-out; }',
+      '.ks-summary { flex: 1 1 14em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--dsh-content-font-size-secondary, 13px); color: var(--dsw-alias-label-secondary); animation: ks-fade-in 140ms ease-out; }',
       '@keyframes ks-fade-in { from { opacity: 0; } to { opacity: 1; } }',
-      '.ks-count, .ks-dur { flex: none; font-size: 11px; color: var(--dsw-alias-label-tertiary); }',
+      '.ks-count { flex: 0 4 auto; min-width: 0; max-width: 36%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
+      '.ks-dur { flex: none; }',
+      '.ks-count, .ks-dur { font-size: 11px; color: var(--dsw-alias-label-tertiary); }',
       '.ks-state { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }',
       '.ks-state[data-state="running"] { background: var(--dsw-alias-state-business-primary, #4176e6); animation: ks-pulse 1.4s ease-in-out infinite; }',
       '.ks-state[data-state="error"] { background: var(--dsw-alias-state-error-primary, #d9534f); }',
@@ -467,7 +515,7 @@ window.__ModuleLoader__.load({
       }, [target])
 
       return h('span', {
-        className: props.className,
+        className: props.className, title: target,
         style: frame.blur > 0.05 ? { filter: 'blur(' + frame.blur.toFixed(2) + 'px)' } : undefined
       }, frame.text)
     }
@@ -493,11 +541,6 @@ window.__ModuleLoader__.load({
     function setFlag(next) {
       if (next === flag) return
       flag = next
-      try {
-        window.localStorage.setItem(STORAGE_KEY, next)
-      } catch (error) {
-        return
-      }
       listeners.forEach(function (listener) { listener() })
     }
 
@@ -513,7 +556,8 @@ window.__ModuleLoader__.load({
 
     function readReturnMode() {
       try {
-        return window.localStorage.getItem(RETURN_KEY) === 'off' ? 'off' : 'on'
+        var saved = window.localStorage.getItem(RETURN_KEY)
+        return saved === 'off' || saved === 'answer' ? saved : 'on'
       } catch (error) {
         return 'on'
       }
@@ -530,7 +574,7 @@ window.__ModuleLoader__.load({
     }
 
     function setReturnMode(next) {
-      var value = next === 'off' ? 'off' : 'on'
+      var value = next === 'off' || next === 'answer' ? next : 'on'
       if (value === returnValue) return
       returnValue = value
       try {
@@ -573,6 +617,43 @@ window.__ModuleLoader__.load({
       durationListeners.forEach(function (listener) { listener() })
     }
 
+    function readWidth() {
+      try {
+        var saved = window.localStorage.getItem(WIDTH_KEY)
+        if (Object.hasOwn(WIDTHS, saved)) return saved
+      } catch (error) {
+        // Local preferences may be disabled in this browser.
+      }
+      return 'half'
+    }
+
+    var widthLevel = readWidth()
+    var widthListeners = new Set()
+    var width = {
+      getSnapshot: function () { return widthLevel },
+      subscribe: function (listener) {
+        widthListeners.add(listener)
+        return function () { widthListeners.delete(listener) }
+      }
+    }
+    function setWidth(next) {
+      if (!Object.hasOwn(WIDTHS, next) || widthLevel === next) return
+      widthLevel = next
+      try { window.localStorage.setItem(WIDTH_KEY, next) } catch (error) { /* Session only. */ }
+      widthListeners.forEach(function (listener) { listener() })
+    }
+
+    function ConversationWidth(props) {
+      var t = props.translate
+      var value = props.useWidth(function (level) { return level })
+      return h(Preference, {
+        title: t('width.title'), description: t('width.description'),
+        value: value, selectedLabel: t('width.' + value),
+        options: Object.keys(WIDTHS).map(function (id) { return { id: id, label: t('width.' + id) } }),
+        onSelect: setWidth
+      })
+    }
+
     function readFinalOnlyPrevious() {
       try {
         var value = JSON.parse(window.localStorage.getItem(FINAL_ONLY_KEY))
@@ -603,6 +684,20 @@ window.__ModuleLoader__.load({
     function installReturnToPrompt() {
       if (typeof window === 'undefined' || typeof MutationObserver !== 'function') return undefined
 
+      var unwatch = null
+      function syncMode() {
+        if (unwatch !== null) unwatch()
+        unwatch = returnValue === 'off' ? null : watchReturnToPrompt()
+      }
+      var unsubscribe = returnMode.subscribe(syncMode)
+      syncMode()
+      return function () {
+        unsubscribe()
+        if (unwatch !== null) unwatch()
+      }
+    }
+
+    function watchReturnToPrompt() {
       var watching = false
       var activeBox = null
       var activePrompt = null
@@ -654,9 +749,22 @@ window.__ModuleLoader__.load({
         return best
       }
 
+      function answerFor(box, prompt) {
+        var turn = prompt.getAttribute('data-chat-turn')
+        var marker = box.querySelector('[data-ks-turn="' + Number(turn) + '"][data-ks-answer]')
+        if (!marker) return null
+        var key = marker.getAttribute('data-ks-answer')
+        var nodes = box.querySelectorAll('[data-chat-flow-kind="assistant-step"][data-chat-turn="' + Number(turn) + '"]')
+        for (var i = nodes.length - 1; i >= 0; i -= 1) {
+          if (nodes[i].getAttribute('data-chat-node-key') === key &&
+            nodes[i].getAttribute('data-chat-group-part') !== 'reasoning' && nodes[i].getClientRects().length) return nodes[i]
+        }
+        return null
+      }
+
       function returnToPrompt(box, prompt, followedBeforeFold) {
         cancel()
-        if (returnValue !== 'on' || box === null || prompt === null) return
+        if (returnValue === 'off' || box === null || prompt === null) return
         var folding = box.querySelector('[data-input-fold], [data-chat-motion="collapse"]') !== null
         if (!(folding && followedBeforeFold) && box.scrollHeight - box.scrollTop - box.clientHeight > TAIL_SLACK) return
 
@@ -664,18 +772,30 @@ window.__ModuleLoader__.load({
         var frameId = null
         var stopped = false
         var intents = ['wheel', 'touchstart', 'pointerdown', 'keydown']
+        // Recheck the target only when rows can have changed since the last scan.
+        var promptDirty = false
+        var target = null
+        var rows = new MutationObserver(function () { promptDirty = true })
+        rows.observe(box, {
+          childList: true, subtree: true,
+          attributeFilter: ['data-chat-turn', 'data-chat-flow-kind']
+        })
         function stop() {
           if (stopped) return
           stopped = true
+          rows.disconnect()
           clearTimeout(timer)
           if (frameId !== null) cancelAnimationFrame(frameId)
           intents.forEach(function (type) { box.removeEventListener(type, stop, true) })
           if (cancelReturn === stop) cancelReturn = null
         }
         function valid() {
-          return !stopped && !disposed && returnValue === 'on' && box.isConnected &&
-            document.querySelector(SCROLL_SELECTOR) === box && lastPrompt(box) === prompt &&
-            document.querySelector(RUNNING_SELECTOR) === null
+          if (stopped || disposed || returnValue === 'off' || !box.isConnected ||
+            document.querySelector(SCROLL_SELECTOR) !== box || document.querySelector(RUNNING_SELECTOR) !== null) return false
+          if (target && !target.isConnected && target !== prompt) return false
+          if (!promptDirty) return true
+          promptDirty = false
+          return lastPrompt(box) === prompt
         }
         cancelReturn = stop
         intents.forEach(function (type) { box.addEventListener(type, stop, { passive: true, capture: true }) })
@@ -686,7 +806,7 @@ window.__ModuleLoader__.load({
             return
           }
           var from = box.scrollTop
-          var top = from + prompt.getBoundingClientRect().top - box.getBoundingClientRect().top - PROMPT_INSET
+          var top = from + target.getBoundingClientRect().top - box.getBoundingClientRect().top - PROMPT_INSET
           var to = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, top))
           if (from - to < 1) {
             stop()
@@ -740,12 +860,14 @@ window.__ModuleLoader__.load({
           }
           var top = box.scrollTop
           var height = box.scrollHeight
-          var promptTop = prompt.getBoundingClientRect().top + top
+          target = returnValue === 'answer' ? answerFor(box, prompt) : prompt
+          var promptTop = target && target.getBoundingClientRect().top + top
           timer = setTimeout(function () {
             waited += QUIET_STEP
             var folding = box.querySelector('[data-input-fold], [data-chat-motion="collapse"]') !== null
             quiet = !folding && box.scrollTop === top && box.scrollHeight === height &&
-              prompt.getBoundingClientRect().top + box.scrollTop === promptTop ? quiet + QUIET_STEP : 0
+              target && (target === prompt || answerFor(box, prompt) === target) &&
+              target.getBoundingClientRect().top + box.scrollTop === promptTop ? quiet + QUIET_STEP : 0
             if (quiet >= QUIET_DURATION) land()
             else if (waited >= QUIET_CAP) stop()
             else settle()
@@ -782,16 +904,84 @@ window.__ModuleLoader__.load({
       }
 
       probe(false)
-      var unsubscribe = returnMode.subscribe(function () { if (returnValue !== 'on') cancel() })
       var observer = new MutationObserver(schedule)
       observer.observe(document.body, { childList: true, subtree: true })
       return function () {
         disposed = true
         observer.disconnect()
-        unsubscribe()
         if (probeFrame !== null) cancelAnimationFrame(probeFrame)
         cancel()
       }
+    }
+
+    function turnSummary(snapshot, turn, seq) {
+      var ids = new Set()
+      var roots = 0
+      var nested = 0
+      var failed = 0
+      var answerKey = null
+      function count(block, child) {
+        if (block.kind !== 'tool-result' || ids.has(block.callId)) return
+        ids.add(block.callId)
+        if (child) nested += 1
+        else roots += 1
+        if (block.isError) failed += 1
+        for (var sub of block.subCalls) count(sub, true)
+      }
+      for (var key of snapshot.locations.getTurn(turn.turn)) {
+        var node = snapshot.nodes.get(key)
+        if (!node) continue
+        if (node.kind === 'tool-call') count(node.data.root, false)
+        if (node.kind === 'assistant-step' && node.data.finalNode?.seq === seq) answerKey = node.key
+      }
+      return { roots: roots, nested: nested, failed: failed, answerKey: answerKey }
+    }
+
+    function TurnSummary(props) {
+      var t = props.t
+      var turn = props.turn
+      // A closed turn has settled calls; keep its selector result stable across later turns.
+      var select = React.useMemo(function () {
+        var summary
+        return function (snapshot) {
+          if (!summary) summary = turnSummary(snapshot, turn, props.seq)
+          return summary
+        }
+      }, [turn, props.seq])
+      var summary = props.useChat(select)
+      var parts = []
+      if (summary.roots) {
+        parts.push(t('stats.outer') + ' ' + summary.roots)
+        if (summary.nested) parts.push(t('stats.children') + ' ' + summary.nested)
+        parts.push(t('stats.failed') + ' ' + summary.failed)
+        if (turn.start && turn.end) {
+          var elapsed = Math.max(0, turn.end.time - turn.start.time)
+          parts.push(t('stats.duration') + ' ' + (elapsed / 1000).toFixed(1) + 's')
+        }
+      }
+      return h('div', { className: 'ks-stats', 'data-ks-answer': summary.answerKey,
+        'data-ks-turn': turn.turn, hidden: !parts.length }, parts.join(' · '))
+    }
+
+    function TeamStatus(props) {
+      var t = props.t
+      var entries = props.useSessions(function (state) {
+        return state.projectionsBySession[props.sessionId]?.values.subagentCatalog
+      })
+      var summaries = props.useSessions(function (state) { return state.byId })
+      var statuses = props.useSessionStatus(function (value) { return value })
+      var members = (entries || []).filter(function (entry) { return entry.mode !== 'external' })
+      if (!members.length) return null
+      return h('div', { className: 'ks-team' }, members.map(function (entry) {
+        var summary = summaries[entry.id]
+        var running = statuses.get(entry.id)?.running ?? summary?.running
+        var state = running ? 'running' : summary?.projectionValues?.subagentTiming?.lastTurnCompleted ? 'ended' :
+          running === false ? 'idle' : 'unknown'
+        return h('div', { key: entry.id, className: 'ks-team-row' },
+          h('span', { className: 'ks-team-name', title: entry.label || entry.name }, entry.name || entry.label || entry.id),
+          h('span', { 'data-state': state }, t('team.' + state)),
+          entry.name && entry.label ? h('span', { className: 'ks-team-task', title: entry.label }, entry.label) : null)
+      }))
     }
 
     function RunCodeRow(props) {
@@ -893,7 +1083,7 @@ window.__ModuleLoader__.load({
           description === '' ? null : h('span', { className: 'ks-sep' }),
           description === '' ? null : h(ScrambleText, { className: 'ks-summary', key: 'filled', text: description }),
           failedCalls === 0 ? null : h('span', { className: 'ks-failed' }, String(failedCalls) + ' ' + t('tool.failedUnit')),
-          breakdown === '' ? null : h('span', { className: 'ks-count' }, breakdown),
+          breakdown === '' ? null : h('span', { className: 'ks-count', title: breakdown }, breakdown),
           duration === '' ? null : h('span', { className: 'ks-dur' }, duration),
           h('span', { className: 'ks-state', 'data-state': state }),
           h('span', { className: 'ks-chev', 'data-open': open || undefined },
@@ -983,7 +1173,9 @@ window.__ModuleLoader__.load({
           options: modeOptions,
           onSelect: function (id) { props.chooseStepMode(id) }
         }),
+        finalState.error ? h('div', { className: 'ks-member-error', role: 'alert' }, t('final.error')) : null,
         timing === undefined || managed ? null : h(Preference, {
+          disabled: finalState.busy,
           appearance: 'native',
           title: t('collapse.title'),
           description: t('collapse.description'),
@@ -995,6 +1187,7 @@ window.__ModuleLoader__.load({
         !managed && mode !== 'verbose' && replies !== undefined ? h(Preference, {
           appearance: 'native',
           title: t('replies.title'),
+          disabled: finalState.busy,
           description: t('replies.description'),
           value: replyValue,
           selectedLabel: t('replies.' + replyValue),
@@ -1021,6 +1214,7 @@ window.__ModuleLoader__.load({
     function memberLimitsDraft(value) {
       value = value || {}
       return {
+        smartRouting: value.smartRouting === true,
         memberMaxDepth: String(value.memberMaxDepth === undefined ? 1 : value.memberMaxDepth),
         memberMaxCount: String(value.memberMaxCount === undefined ? 8 : value.memberMaxCount)
       }
@@ -1228,6 +1422,11 @@ window.__ModuleLoader__.load({
         h('h3', { style: { marginTop: 20 } }, t('member.limitsTitle')),
         h('div', { className: 'ks-pref-desc' }, t('member.limitsScope')),
         h('div', { className: 'ks-member-fields' },
+          field('member.routing', h('select', {
+            value: limitsDraft.smartRouting ? 'smart' : 'strict', disabled: disabled,
+            onChange: function (event) { change('limits', { smartRouting: event.target.value === 'smart' }) }
+          }, h('option', { value: 'strict' }, t('member.strict')),
+          h('option', { value: 'smart' }, t('member.smart'))), 'member.routingHelp'),
           field('member.depth', h('select', {
             value: limitsDraft.memberMaxDepth, disabled: disabled, 'aria-invalid': !validDepth,
             onChange: function (event) { change('limits', { memberMaxDepth: event.target.value }) }
@@ -1244,6 +1443,7 @@ window.__ModuleLoader__.load({
         limitsConflict ? h('div', { className: 'ks-member-error', role: 'alert' }, t('member.conflict')) : null,
         h('div', { className: 'ks-member-actions' },
           h('button', { type: 'button', disabled: !canSaveLimits, onClick: function () { void save('limits', [
+            { op: 'set', path: ['smartRouting'], value: limitsDraft.smartRouting },
             { op: 'set', path: ['memberMaxDepth'], value: Number(depth) },
             { op: 'set', path: ['memberMaxCount'], value: Number(count) }
           ]) } }, t(saving.busy && saving.group === 'limits' ? 'member.saving' : 'member.saveLimits')),
@@ -1258,10 +1458,11 @@ window.__ModuleLoader__.load({
       var finalState = props.useFinalOnly(function (value) { return value })
       var finalOn = finalState.previous !== null
       var writable = props.useForm(function (snapshot) { return snapshot.writable })
-      var returnOn = props.useReturnMode(function (value) { return value === 'on' })
+      var target = props.useReturnMode(function (value) { return value })
       var duration = props.useReturnDuration(function (value) { return value })
       function durationLabel(value) { return String(value / 1000) + ' ' + t('return.seconds') }
       return h('div', { className: 'ks-section' },
+        h(ConversationWidth, props),
         h(Preference, {
           title: t('final.title'),
           description: t('final.description'),
@@ -1278,16 +1479,18 @@ window.__ModuleLoader__.load({
         h(Preference, {
           title: t('return.title'),
           description: t('return.description'),
-          value: returnOn ? 'on' : 'off',
-          selectedLabel: t(returnOn ? 'return.on' : 'return.off'),
+          value: target,
+          selectedLabel: t(target === 'on' ? 'return.prompt' : 'return.' + target),
           options: [
-            { id: 'on', label: t('return.on') },
+            { id: 'on', label: t('return.prompt') },
+            { id: 'answer', label: t('return.answer') },
             { id: 'off', label: t('return.off') }
           ],
           onSelect: function (id) { props.setReturnMode(id) }
         }),
         h(Preference, {
           title: t('return.duration'),
+          disabled: target === 'off',
           description: t('return.durationDescription'),
           value: String(duration),
           selectedLabel: durationLabel(duration),
@@ -1306,6 +1509,19 @@ window.__ModuleLoader__.load({
       ctx.effect(function () {
         return ctx.locale.register(NS, { zh: zh, en: en })
       }, 'katya-steps: dictionaries')
+
+      ctx.effect(function () {
+        var tag = document.createElement('style')
+        tag.dataset.plugin = 'katya-width'
+        function update() {
+          tag.textContent = '[data-conversation-content]{--dsh-chat-user-width:' + WIDTHS[widthLevel] + '}' +
+            '[data-width-handle]{display:none!important;pointer-events:none!important}'
+        }
+        update()
+        document.head.appendChild(tag)
+        var unsubscribe = width.subscribe(update)
+        return function () { unsubscribe(); tag.remove() }
+      }, 'katya: conversation width')
 
       // Settings sections render outside this package's dictations, so the page
       // gets a translator bound to its own namespace instead of the shell's.
@@ -1331,6 +1547,20 @@ window.__ModuleLoader__.load({
         })
       }, 'katya-steps: run_code row')
 
+      ctx.effect(function () {
+        return ctx.slots.inject('conversation.chat.turnTail', function () {
+          return ctx.slots.register({ name: 'conversation.chat.turnTail', id: 'katya-stats', order: 30, locale: NS }, TurnSummary)
+        })
+      }, 'katya: turn summary')
+      ctx.effect(function () {
+        return ctx.slots.inject('conversation.session.panel.section', function () {
+          return ctx.slots.register({
+            name: 'conversation.session.panel.section', id: 'katya-team', order: 40, locale: NS,
+            label: function () { return translate('team.title') }
+          }, TeamStatus)
+        })
+      }, 'katya: team status')
+
       var form = ctx.configForms.get(CHAT_NS)
       var memberForm = ctx.configForms.get('katya')
       var settingsMirror = ctx.configForms.describe()
@@ -1341,6 +1571,42 @@ window.__ModuleLoader__.load({
       }
       async function ensureMemberSettings() {
         await settingsMirror.ensure()
+      }
+
+      async function saveDisplay(ops, nextBackup, nextFlag) {
+        if (finalOnlySnapshot.busy) return false
+        var previous = finalOnlySnapshot.previous
+        var changingFlag = nextFlag !== undefined && nextFlag !== flag
+        var changingBackup = previous !== nextBackup
+        var backupChanged = false
+        var flagChanged = false
+        function storeBackup(value) {
+          if (value) window.localStorage.setItem(FINAL_ONLY_KEY, JSON.stringify(value))
+          else window.localStorage.removeItem(FINAL_ONLY_KEY)
+        }
+        publishFinalOnly(previous, true, false)
+        try {
+          // Stage local changes first so unavailable storage cannot strand the Host in final-only mode.
+          if (changingBackup) {
+            storeBackup(nextBackup)
+            backupChanged = true
+          }
+          if (changingFlag) {
+            window.localStorage.setItem(STORAGE_KEY, nextFlag)
+            flagChanged = true
+          }
+          if (!await form.mutate(ops)) throw new Error('Display settings rejected')
+        } catch (error) {
+          try {
+            if (backupChanged) storeBackup(previous)
+            if (flagChanged) window.localStorage.setItem(STORAGE_KEY, flag)
+          } catch (rollbackError) { /* Report the persistence failure below. */ }
+          publishFinalOnly(previous, false, true)
+          return false
+        }
+        if (changingFlag) setFlag(nextFlag)
+        publishFinalOnly(nextBackup, false, false)
+        return true
       }
 
       async function setFinalOnly(id) {
@@ -1359,42 +1625,19 @@ window.__ModuleLoader__.load({
               : { op: 'unset', path: [field] }
           })
         }
-        publishFinalOnly(previous, true, false)
-        try {
-          var ops = enabled ? [
-            { op: 'set', path: ['transcriptView'], value: 'detailed' },
-            { op: 'set', path: ['collapseTiming'], value: 'completion' },
-            { op: 'set', path: ['foldedReplies'], value: 'final' }
-          ] : saved
-          if (!await form.mutate(ops)) {
-            publishFinalOnly(previous, false, true)
-            return false
-          }
-          var next = enabled ? saved : null
-          try {
-            if (next === null) window.localStorage.removeItem(FINAL_ONLY_KEY)
-            else window.localStorage.setItem(FINAL_ONLY_KEY, JSON.stringify(next))
-          } catch (error) {
-            // The saved display settings remain available for this page.
-          }
-          publishFinalOnly(next, false, false)
-          return true
-        } catch (error) {
-          publishFinalOnly(previous, false, true)
-          return false
-        }
+        var ops = enabled ? [
+          { op: 'set', path: ['transcriptView'], value: 'detailed' },
+          { op: 'set', path: ['collapseTiming'], value: 'completion' },
+          { op: 'set', path: ['foldedReplies'], value: 'final' }
+        ] : saved
+        return saveDisplay(ops, enabled ? saved : null)
       }
 
-      async function chooseStepMode(id) {
-        if (finalOnlySnapshot.busy) return
-        if (finalOnlySnapshot.previous !== null && !await setFinalOnly('off')) return
-        if (id === STEPS) {
-          setFlag(STEPS)
-          void form.set('transcriptView', 'verbose')
-          return
-        }
-        setFlag('official')
-        void form.set('transcriptView', id)
+      function chooseStepMode(id) {
+        var previous = finalOnlySnapshot.previous
+        var ops = previous ? previous.slice(1) : []
+        ops.push({ op: 'set', path: ['transcriptView'], value: id === STEPS ? 'verbose' : id })
+        return saveDisplay(ops, null, id === STEPS ? STEPS : 'official')
       }
 
       ctx.effect(function () {
@@ -1430,7 +1673,7 @@ window.__ModuleLoader__.load({
               locale: NS,
               inject: function () {
                 return {
-                  hooks: { returnMode: returnMode, returnDuration: returnDuration, finalOnly: finalOnly, form: form, memberForm: memberForm, settingsMirror: settingsMirror },
+                  hooks: { width: width, returnMode: returnMode, returnDuration: returnDuration, finalOnly: finalOnly, form: form, memberForm: memberForm, settingsMirror: settingsMirror },
                   memberForm: memberForm,
                   loadMemberCatalog: loadMemberCatalog,
                   ensureMemberSettings: ensureMemberSettings,

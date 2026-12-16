@@ -154,8 +154,10 @@ function sectionOf(h) {
 {
   const h = harness()
   const names = h.registered.map((e) => e.opts.name + (e.opts.id ? '#' + e.opts.id : '') + (e.opts.key ? ':' + e.opts.key : ''))
-  check('三个槽注册到位', JSON.stringify(names) === JSON.stringify([
+  check('五个槽注册到位', JSON.stringify(names) === JSON.stringify([
     'tool.call.toolview:run_code',
+    'conversation.chat.turnTail#katya-stats',
+    'conversation.session.panel.section#katya-team',
     'settings.general.group.display.item#transcript-view',
     'settings.section#katya',
   ]), JSON.stringify(names))
@@ -184,6 +186,7 @@ function sectionOf(h) {
   const injected = section.opts.inject()
   const tree = section.component({
     translate: injected.translate,
+    useWidth: (select) => select(injected.hooks.width.getSnapshot()),
     useReturnMode: (select) => select(injected.hooks.returnMode.getSnapshot()),
     useReturnDuration: (select) => select(injected.hooks.returnDuration.getSnapshot()),
     useFinalOnly: (select) => select(injected.hooks.finalOnly.getSnapshot()),
@@ -196,9 +199,10 @@ function sectionOf(h) {
   })
   const rendered = render(tree)
   const titles = findAll(rendered, (node) => classNameOf(node) === 'ks-pref-title').map(textOf)
-  check('页面含三行设置', JSON.stringify(titles) === JSON.stringify(['完成后仅显示最终回复', '回答结束后自动滚动到本轮问题', '自动滚动时长']), JSON.stringify(titles))
-  const selected = findAll(tree, (node) => node.props !== undefined && node.props.selectedLabel !== undefined).map((node) => node.props.selectedLabel)
-  check('选中值可读', JSON.stringify(selected) === JSON.stringify(['关', '开', '1 秒']), JSON.stringify(selected))
+  check('页面含四行显示设置', JSON.stringify(titles) === JSON.stringify(['对话宽度', '完成后仅显示最终回复', '回答结束后滚动到', '自动滚动时长']), JSON.stringify(titles))
+  const selected = findAll(rendered, (node) => classNameOf(node.props?.anchor) === 'ks-selector')
+    .map((node) => textOf(node.props.anchor))
+  check('选中值可读', JSON.stringify(selected) === JSON.stringify(['一半', '关', '本轮问题', '1 秒']), JSON.stringify(selected))
   check('导航标签为 Katya', section.opts.label() === 'Katya', String(section.opts.label()))
 }
 

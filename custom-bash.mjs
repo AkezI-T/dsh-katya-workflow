@@ -23,7 +23,7 @@
  * silently executes under pwsh/cmd, which are different command languages.
  *
  * Semantics mirror the official bash tool: `bash -c <command>` in a fresh
- * process, bounded output, non-zero exit reported not thrown. No sandbox
+ * process, bounded output, non-zero exit errors including output. No sandbox
  * confinement on Windows (the sandbox backend is linux-only); the description
  * says so.
  *
@@ -31,7 +31,7 @@
  */
 
 import { access } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'custom-bash'
@@ -80,7 +80,7 @@ const commandSchema = {
     },
     workdir: {
       type: 'string',
-      description: 'Optional working directory; defaults to the session cwd.',
+      description: 'Optional working directory; relative paths resolve from the session cwd, which is also the default.',
     },
   },
   required: ['command'],
@@ -112,6 +112,7 @@ export function apply(ctx, config) {
     try {
       gitExe = await ctx.subprocess.resolveExecutable('git', undefined, signal)
     } catch {
+      signal?.throwIfAborted()
       // git unresolvable → the env-derived candidates below still apply
     }
     for (const candidate of bashCandidates(process.env, gitExe)) {
@@ -120,6 +121,7 @@ export function apply(ctx, config) {
         inferredShell = await ctx.subprocess.resolveExecutable(candidate, undefined, signal)
         return inferredShell
       } catch {
+        signal?.throwIfAborted()
         // Exists but unresolvable (EPERM, a broken scoop junction): keep
         // probing — one bad root must not block the rest of the chain, and
         // nothing is memoized so later executes can still find a good one.
@@ -129,6 +131,7 @@ export function apply(ctx, config) {
     try {
       return await ctx.subprocess.resolveExecutable('bash', undefined, signal)
     } catch (error) {
+      signal?.throwIfAborted()
       // Total discovery failure (no Git Bash root, no env root, no bash on
       // PATH): name the remedies instead of leaking a raw ENOENT. Never
       // fall back to pwsh/cmd here — the schema promises `bash -c`
@@ -162,11 +165,17 @@ export function apply(ctx, config) {
       render: (_args, value) => [{ type: 'text', text: value.text }],
     },
     async execute(args, exec) {
-      const shell = await resolveShell(exec?.signal)
-      const workdir = typeof args.workdir === 'string' && args.workdir.length > 0
-        ? args.workdir
-        : exec?.agent?.session?.header?.cwd
       const signal = exec?.signal
+      signal?.throwIfAborted()
+      const shell = await resolveShell(signal)
+      signal?.throwIfAborted()
+      const sessionCwd = exec?.agent?.session?.header?.cwd
+      let workdir = sessionCwd
+      if (typeof args.workdir === 'string' && args.workdir.length > 0) {
+        workdir = sessionCwd && !isAbsolute(args.workdir)
+          ? resolve(sessionCwd, args.workdir)
+          : args.workdir
+      }
       const handle = ctx.subprocess.spawn({
         argv: [shell, '-c', args.command],
         ...workdir !== undefined ? { cwd: workdir } : {},
@@ -178,30 +187,51 @@ export function apply(ctx, config) {
         ...signal !== undefined ? { signal } : {},
         graceMs: 3000,
       })
+      // The provider owns shutdown (including the grace period) for both
+      // external cancellation and timeout. Wait for done to drain output.
+      let timedOut = false
+      const timer = setTimeout(() => {
+        if (signal?.aborted) return
+        timedOut = true
+        handle.terminate()
+      }, timeoutMs)
       let outcome
       try {
         outcome = await handle.done
       } catch (error) {
-        // A spawn-level failure (bad executable, EPERM) surfaces as a throw,
-        // which the runtime turns into an isError result.
-        throw new Error(`bash spawn failed: ${String(error)}`)
+        signal?.throwIfAborted()
+        if (!timedOut) throw new Error(`bash spawn failed: ${String(error)}`)
+      } finally {
+        clearTimeout(timer)
       }
-      let stdout = ''
-      let stderr = ''
-      try {
-        stdout = handle.collected.stdout.readFrom(0).text
-        stderr = handle.collected.stderr.readFrom(0).text
-      } catch {
-        // Collected readers may be unavailable on some backends; tolerate.
+      signal?.throwIfAborted()
+
+      const parts = []
+      for (const stream of ['stdout', 'stderr']) {
+        let output
+        try {
+          output = handle.collected[stream]?.readFrom(0)
+        } catch {
+          parts.push(`[${stream} unavailable]`)
+          continue
+        }
+        if (output?.text) parts.push(output.text)
+        if (output?.lossy) {
+          const location = output.spillPath ? `; full output: ${output.spillPath}` : ''
+          parts.push(`[${stream} truncated${location}]`)
+        }
       }
-      const text = [stdout, stderr].filter((part) => part.length > 0).join('\n')
-      const tail = text.length > 0 ? text : `exit code: ${outcome.exitCode} (no output)`
-      if (outcome.exitCode !== 0) {
-        // Non-zero exit is a reported failure, not a throw: the model sees the
-        // command output plus the exit code.
-        throw new Error(tail)
+      if (timedOut) parts.push(`[bash timed out after ${timeoutMs} ms]`)
+      if (outcome?.exitCode != null && outcome.exitCode !== 0) {
+        parts.push(`[exit code: ${outcome.exitCode}]`)
+      } else if (outcome?.signal) {
+        parts.push(`[signal: ${outcome.signal}]`)
       }
-      return { text: tail }
+      const text = parts.join('\n')
+      if (timedOut || outcome?.exitCode !== 0) {
+        throw new Error(text || 'bash exited without an exit code')
+      }
+      return { text: text || 'exit code: 0 (no output)' }
     },
   })
 }
