@@ -2,7 +2,7 @@
 
 为 DeepSeek Harness 提供 Katya、Katya-Creator、Katya-LeaderPro 与 Katya Ultra 四个预设，以及对话宽度、步骤摘要、轮次统计、自动定位和女仆团设置。
 
-包名：`@local/dsh-katya-workflow`，当前版本 **2.0.0**，面向 **DSH 0.3.0-rc.2**。
+包名：`@local/dsh-katya-workflow`，当前版本 **2.0.1**，面向 **DSH 0.3.0-rc.2**。
 
 ## 安装与开始使用
 
@@ -95,7 +95,7 @@
 | Katya-LeaderPro | `katya-leaderpro` | 女仆长负责讨论、核心调查与验收，女仆团负责拆解和实施；默认启用 Team |
 | Katya Ultra | `katya-ultra` | 结合 LeaderPro 女仆团分工与 Creator 的运行时探查、插件管理和创作技能 |
 
-简单任务直接执行，复杂任务按开工、关键变化、长任务定期进展及交付等节点汇报。常规实现细节在授权范围内自主处理，产品取舍先协商，不可逆和对外操作须获授权。
+简单任务直接执行。其他任务在开工、阶段切换、关键变化和交付时主动汇报；持续工作时尽量每 30 秒同步一次进展，间隔不超过 60 秒。常规实现细节在授权范围内自主处理，产品取舍先协商，不可逆和对外操作须获授权。
 
 四个预设共用 [persona.md](<persona.md>)。人格由 [persona-file.mjs](<persona-file.mjs>) 在挂载时读取；修改后重启 Host，使四个预设加载新的内容。LeaderPro 和 Katya Ultra 由同一模块按根角色与成员角色补充提示。
 
@@ -211,9 +211,9 @@ node tools/verify-manifest.mjs
 
 ## DSH 0.3.0-rc.2 适配
 
-本包 2.0.0 面向 DSH 0.3.0-rc.2，四个预设均以官方 PTC 为基础。Katya-Creator 和 Katya Ultra 加入官方 Creator 的运行时探查、创作技能和插件管理入口；LeaderPro 和 Katya Ultra 通过同一 Host 模块提供成员职责、协调与工作模型设置及默认 Team。
+本包 2.0.1 面向 DSH 0.3.0-rc.2，四个预设均以官方 PTC 为基础。Katya-Creator 和 Katya Ultra 加入官方 Creator 的运行时探查、创作技能和插件管理入口；LeaderPro 和 Katya Ultra 通过同一 Host 模块提供成员职责、协调与工作模型设置及默认 Team。
 
-| 项目 | 2.0.0 行为 |
+| 项目 | 2.0.1 行为 |
 | --- | --- |
 | PTC | 直接挂载 `@deepseek-ai/dsh-tool-registry-ptc` |
 | 子代理模型 | Katya 与 Creator 使用 `modelSelection` / `modelDiscovery`；LeaderPro 和 Katya Ultra 分别使用协调模型和工作模型 |
