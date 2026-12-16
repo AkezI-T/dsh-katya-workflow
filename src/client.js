@@ -259,13 +259,20 @@ window.__ModuleLoader__.load({
     }
 
     var CSS = [
-      '.ks-stats, .ks-team { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 1.6; }',
+      '.ks-stats { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 1.6; }',
       '.ks-stats { padding: 4px 0; font-variant-numeric: tabular-nums; }',
-      '.ks-team-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 4px 0; }',
-      '.ks-team-name { color: var(--dsw-alias-label-primary); }',
-      '.ks-team-task { grid-column: 1 / -1; }',
+      '.ks-team { min-width: 0; font-size: 12px; font-weight: 400; line-height: 17px; color: var(--dsw-alias-label-secondary); }',
+      '.ks-team-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; column-gap: 7px; padding: 7px 0; }',
+      '.ks-team-row:first-child { padding-top: 3px; }',
+      '.ks-team-row:last-child { padding-bottom: 2px; }',
+      '.ks-team-row + .ks-team-row { border-top: 1px solid var(--dsw-alias-border-l1); }',
       '.ks-team-name, .ks-team-task { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }',
-      '.ks-team-row [data-state=running] { color: var(--dsw-alias-state-business-primary); }',
+      '.ks-team-name { color: var(--dsw-alias-label-primary); font-weight: 500; line-height: 18px; }',
+      '.ks-team-task { grid-column: 2 / -1; margin-top: 1px; }',
+      '.ks-team-icon { display: grid; place-items: center; width: 14px; height: 18px; }',
+      '.ks-team-icon[data-state=ended] { color: var(--dsw-alias-state-success-primary); }',
+      '.ks-team-icon[data-state=running], .ks-team-active { color: var(--dsw-alias-brand-primary); }',
+      '.ks-team-active { font-size: 11px; white-space: nowrap; }',
       '.ks-root { display: block; }',
       '.ks-row { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; margin: 0 -4px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; line-height: 24px; }',
       '.ks-row:hover { background: var(--dsw-alias-bg-layer-2, rgba(127, 127, 127, .08)); }',
@@ -972,14 +979,25 @@ window.__ModuleLoader__.load({
       var statuses = props.useSessionStatus(function (value) { return value })
       var members = (entries || []).filter(function (entry) { return entry.mode !== 'external' })
       if (!members.length) return null
-      return h('div', { className: 'ks-team' }, members.map(function (entry) {
+      var icons = {
+        ended: 'M2.5 7l3 3 6-6',
+        idle: 'M4.5 7h5',
+        unknown: 'M3 7h.1M7 7h.1M11 7h.1'
+      }
+      return h('div', { className: 'ks-team', role: 'list' }, members.map(function (entry) {
         var summary = summaries[entry.id]
         var running = statuses.get(entry.id)?.running ?? summary?.running
         var state = running ? 'running' : summary?.projectionValues?.subagentTiming?.lastTurnCompleted ? 'ended' :
           running === false ? 'idle' : 'unknown'
-        return h('div', { key: entry.id, className: 'ks-team-row' },
-          h('span', { className: 'ks-team-name', title: entry.label || entry.name }, entry.name || entry.label || entry.id),
-          h('span', { 'data-state': state }, t('team.' + state)),
+        var name = entry.name || entry.label || entry.id
+        var status = t('team.' + state)
+        return h('div', { key: entry.id, className: 'ks-team-row', role: 'listitem' },
+          h('span', { className: 'ks-team-icon', 'data-state': state, title: status, role: 'img', 'aria-label': status },
+            h('svg', { width: 14, height: 14, viewBox: '0 0 14 14', 'aria-hidden': true, fill: 'none', stroke: 'currentColor' },
+              running ? h('circle', { cx: 7, cy: 7, r: 3.5, fill: 'currentColor' }) :
+              h('path', { d: icons[state], strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' }))),
+          h('span', { className: 'ks-team-name', title: name }, name),
+          running ? h('span', { className: 'ks-team-active', 'aria-hidden': true }, status) : null,
           entry.name && entry.label ? h('span', { className: 'ks-team-task', title: entry.label }, entry.label) : null)
       }))
     }
