@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-katya-workflow",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "Katya 四种预设，集成对话宽度、步骤摘要、轮次统计、回复定位与女仆团调度。",
